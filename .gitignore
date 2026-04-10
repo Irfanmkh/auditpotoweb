@@ -1,0 +1,8 @@
+echo "venv/
+.venv/
+__pycache__/
+*.pyc
+.env
+Foto Sampul/
+Hasil_Audit_Excel/
+.streamlit/" > .gitignore
