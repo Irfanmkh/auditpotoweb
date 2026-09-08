@@ -5,233 +5,361 @@ from datetime import datetime
 
 # --- KONFIGURASI HALAMAN ---
 st.set_page_config(
-    page_title="OmniAudit AI | Price & Stock Synchronizer", 
-    page_icon="⚖️", 
-    layout="wide"
+    page_title="Cek Harga & Stock Otomatis | Imaka", 
+    layout="wide",
+    initial_sidebar_state="collapsed"
 )
 
-# --- CUSTOM CSS UNTUK TAMPILAN USER-FRIENDLY & PREMIUM ---
+# --- INJEKSI CSS ---
 st.markdown("""
     <style>
-    .main-title {
-        font-size: 32px;
-        font-weight: bold;
-        color: #1E3A8A;
-        margin-bottom: 5px;
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+    
+    html, body, [class*="css"] {
+        font-family: 'Inter', sans-serif;
     }
-    .sub-title {
+    
+    /* Header Section */
+    .app-header {
+        padding: 1.5rem 0 2rem 0;
+        border-bottom: 1px solid #E5E7EB;
+        margin-bottom: 2rem;
+    }
+    .app-title {
+        font-size: 28px;
+        font-weight: 700;
+        color: #111827;
+        margin: 0 0 8px 0;
+        letter-spacing: -0.5px;
+    }
+    .app-subtitle {
+        font-size: 15px;
+        color: #6B7280;
+        margin: 0;
+    }
+
+    /* Card Containers */
+    .st-emotion-cache-1104q1n, .st-emotion-cache-16txtl3 {
+        padding: 1.5rem;
+        background-color: #ffffff;
+        border: 1px solid #E5E7EB;
+        border-radius: 8px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    }
+    
+    /* Section Titles */
+    .section-title {
         font-size: 16px;
-        color: #4B5563;
-        margin-bottom: 25px;
+        font-weight: 600;
+        color: #374151;
+        margin-bottom: 1rem;
     }
-    .section-card {
-        background-color: #F3F4F6;
-        padding: 20px;
-        border-radius: 10px;
-        margin-bottom: 20px;
-        border-left: 5px solid #1E3A8A;
+
+    /* Override Button Styling */
+    .stButton>button {
+        background-color: #2563EB;
+        color: white;
+        font-weight: 500;
+        border-radius: 6px;
+        padding: 0.5rem 1rem;
+        border: none;
+        transition: all 0.2s;
     }
+    .stButton>button:hover {
+        background-color: #1D4ED8;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+
+    /* Footer */
+    .footer-container {
+        margin-top: 4rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid #E5E7EB;
+        text-align: center;
+    }
+    .footer-text {
+        font-size: 13px;
+        color: #9CA3AF;
+    }
+    .footer-text a {
+        color: #2563EB;
+        text-decoration: none;
+        font-weight: 500;
+    }
+    .footer-text a:hover {
+        text-decoration: underline;
+    }
+
+    /* Hide Streamlit elements */
+    #MainMenu {visibility: hidden;}
+    footer {visibility: hidden;}
+    header {visibility: hidden;}
     </style>
 """, unsafe_allow_html=True)
 
-# --- FUNGSI HELPER: NORMALISASI DATA ---
-def normalize_val(val):
-    """Menghilangkan .0 dan spasi agar perbandingan akurat"""
-    if pd.isna(val): return ""
+# --- FUNGSI HELPER ---
+def normalize_value(val):
+    if pd.isna(val): 
+        return ""
     try:
         if isinstance(val, (int, float)):
             return str(int(val))
         return str(val).strip()
-    except:
+    except Exception:
         return str(val).strip()
 
-# --- HEADER APLIKASI ---
-st.markdown("<div class='main-title'>⚖️ Price & Stock Auditor Pro</div>", unsafe_allow_html=True)
-st.markdown("<div class='sub-title'>Sistem Otomatisasi Audit Sinkronisasi Harga dan Stok Antara Data Internal vs Marketplace</div>", unsafe_allow_html=True)
+# --- HEADER APP ---
+st.markdown("""
+    <div class="app-header">
+        <h1 class="app-title">Cek Harga & Stock Otomatis</h1>
+        <p class="app-subtitle">Automasi pencocokan data e-commerce dari database internal ke laporan marketplace.</p>
+    </div>
+""", unsafe_allow_html=True)
 
-st.divider()
+df_internal = None
+df_marketplace = None
 
-# --- INPUT DATA: UNGGAH FILE ---
-st.subheader("1. Unggah Berkas Excel")
-c1, c2 = st.columns(2)
+# --- TAHAP 1: UPLOAD DATA ---
+st.markdown("<div class='section-title'>Tahap 1: Persiapan Data</div>", unsafe_allow_html=True)
+col_upload_1, col_upload_2 = st.columns(2)
 
-df_i = None
-df_m = None
-
-with c1:
-    st.markdown("<div class='section-card'><strong>📂 DATA INTERNAL (Patokan Utama)</strong>", unsafe_allow_html=True)
-    f_int = st.file_uploader("Pilih file Excel database internal Anda:", type=['xlsx'], key="internal_upload")
-    if f_int:
-        xl_i = pd.ExcelFile(f_int)
-        s_i = st.selectbox("Pilih Sheet Internal:", xl_i.sheet_names)
-        df_i = xl_i.parse(s_i)
-        df_i.columns = df_i.columns.str.strip()
-    st.markdown("</div>", unsafe_allow_html=True)
-
-with c2:
-    st.markdown("<div class='section-card'><strong>🏪 DATA MARKETPLACE (Target Audit)</strong>", unsafe_allow_html=True)
-    f_mkt = st.file_uploader("Pilih file Excel hasil download dari Marketplace:", type=['xlsx'], key="mkt_upload")
-    if f_mkt:
-        xl_m = pd.ExcelFile(f_mkt)
-        s_m = st.selectbox("Pilih Sheet Marketplace:", xl_m.sheet_names)
-        df_m = xl_m.parse(s_m)
-        df_m.columns = df_m.columns.str.strip()
-    st.markdown("</div>", unsafe_allow_html=True)
-
-# --- PROSES AUDIT JIKA KEDUANYA ADA ---
-if df_i is not None and df_m is not None:
-    st.markdown("---")
-    st.subheader("2. Pemetaan Kolom Data")
-    st.info("Cocokkan nama kolom yang ada di dalam Excel Anda agar sistem tidak salah membaca data.")
-    
-    col_a, col_b = st.columns(2)
-    with col_a:
-        st.markdown("**Konfigurasi Kolom Internal:**")
-        k_i = st.selectbox("Kolom Kunci (SKU) Internal", df_i.columns)
-        p_i = st.selectbox("Kolom Harga Patokan Internal", df_i.columns)
-        s_i_col = st.selectbox("Kolom Stok Patokan Internal", df_i.columns)
-    with col_b:
-        st.markdown("**Konfigurasi Kolom Marketplace:**")
-        k_m = st.selectbox("Kolom Kunci (SKU) Marketplace", df_m.columns)
-        p_m = st.selectbox("Kolom Harga Aktif Marketplace", df_m.columns)
-        s_m_col = st.selectbox("Kolom Stok Aktif Marketplace", df_m.columns)
-
-    st.markdown("---")
-    st.subheader("3. Eksekusi Sinkronisasi")
-    
-    if st.button("🚀 Jalankan Audit Sinkronisasi", use_container_width=True):
-        bar_sync = st.progress(0)
-        status_sync = st.empty()
+with col_upload_1:
+    with st.container(border=True):
+        st.markdown("**Data Internal (Acuan Utama)**")
+        st.caption("Unggah file Excel database stok & harga sistem Anda.")
+        internal_file = st.file_uploader("Pilih file internal", type=['xlsx'], key="upload_internal", label_visibility="collapsed")
         
-        # Bangun Referensi Data Internal untuk Pencarian Cepat
-        ref_data = {}
-        for _, row in df_i.iterrows():
-            sku_clean = normalize_val(row[k_i])
+        if internal_file:
+            excel_internal = pd.ExcelFile(internal_file)
+            sheet_internal = st.selectbox("Pilih Sheet Internal:", excel_internal.sheet_names)
+            df_internal = excel_internal.parse(sheet_internal)
+            df_internal.columns = df_internal.columns.str.strip()
+
+with col_upload_2:
+    with st.container(border=True):
+        st.markdown("**Data Marketplace (Target Audit)**")
+        st.caption("Unggah file Excel laporan yang diunduh dari seller center.")
+        marketplace_file = st.file_uploader("Pilih file marketplace", type=['xlsx'], key="upload_marketplace", label_visibility="collapsed")
+        
+        if marketplace_file:
+            excel_marketplace = pd.ExcelFile(marketplace_file)
+            sheet_marketplace = st.selectbox("Pilih Sheet Marketplace:", excel_marketplace.sheet_names)
+            df_marketplace = excel_marketplace.parse(sheet_marketplace)
+            df_marketplace.columns = df_marketplace.columns.str.strip()
+
+# --- TAHAP 2 & 3: PEMETAAN & EKSEKUSI ---
+if df_internal is not None and df_marketplace is not None:
+    st.markdown("<br><div class='section-title'>Tahap 2: Pemetaan Kolom Referensi</div>", unsafe_allow_html=True)
+    
+    with st.container(border=True):
+        map_col_1, map_col_2 = st.columns(2)
+        with map_col_1:
+            st.markdown("**Konfigurasi Internal**")
+            key_internal = st.selectbox("Kolom SKU", df_internal.columns, key="k_int")
+            price_internal = st.selectbox("Kolom Harga", df_internal.columns, key="p_int")
+            stock_internal = st.selectbox("Kolom Stok", df_internal.columns, key="s_int")
+            
+        with map_col_2:
+            st.markdown("**Konfigurasi Marketplace**")
+            key_marketplace = st.selectbox("Kolom SKU", df_marketplace.columns, key="k_mkt")
+            price_marketplace = st.selectbox("Kolom Harga", df_marketplace.columns, key="p_mkt")
+            stock_marketplace = st.selectbox("Kolom Stok", df_marketplace.columns, key="s_mkt")
+
+    st.markdown("<br>", unsafe_allow_html=True)
+    
+    # Tombol Eksekusi
+    _, col_btn, _ = st.columns([1, 2, 1])
+    with col_btn:
+        run_audit = st.button("CEK", use_container_width=True)
+    
+    if run_audit:
+        progress_bar = st.progress(0)
+        status_text = st.empty()
+        
+        # LOGIKA INTI PEMROSESAN (Tidak Dirubah)
+        internal_reference = {}
+        for _, row in df_internal.iterrows():
+            sku_clean = normalize_value(row[key_internal])
             if sku_clean:
-                ref_data[sku_clean] = {
-                    'price': normalize_val(row[p_i]), 
-                    'stock': normalize_val(row[s_i_col])
+                internal_reference[sku_clean] = {
+                    'price': normalize_value(row[price_internal]), 
+                    'stock': normalize_value(row[stock_internal])
                 }
         
-        results_p, results_s = [], []
-        total_m = len(df_m)
+        audit_price_results = []
+        audit_stock_results = []
+        total_rows = len(df_marketplace)
         
-        # Proses Perbandingan Data
-        for i, row in df_m.iterrows():
-            sku_m_clean = normalize_val(row[k_m])
-            mkt_p = normalize_val(row[p_m])
-            mkt_s = normalize_val(row[s_m_col])
+        for i, row in df_marketplace.iterrows():
+            sku_mkt = normalize_value(row[key_marketplace])
+            val_price_mkt = normalize_value(row[price_marketplace])
+            val_stock_mkt = normalize_value(row[stock_marketplace])
             
-            if sku_m_clean in ref_data:
-                int_p = ref_data[sku_m_clean]['price']
-                int_s = ref_data[sku_m_clean]['stock']
+            if sku_mkt in internal_reference:
+                ref_price = internal_reference[sku_mkt]['price']
+                ref_stock = internal_reference[sku_mkt]['stock']
                 
-                # Jika sesuai tulis "Sesuai", jika beda masukkan angka internalnya langsung
-                results_p.append("Sesuai" if mkt_p == int_p else int_p)
-                results_s.append("Sesuai" if mkt_s == int_s else int_s)
+                audit_price_results.append("Sesuai" if val_price_mkt == ref_price else ref_price)
+                audit_stock_results.append("Sesuai" if val_stock_mkt == ref_stock else ref_stock)
             else:
-                results_p.append("SKU Tidak Ditemukan")
-                results_s.append("SKU Tidak Ditemukan")
+                audit_price_results.append("SKU Tidak Ditemukan")
+                audit_stock_results.append("SKU Tidak Ditemukan")
             
-            bar_sync.progress((i + 1) / total_m)
-            status_sync.text(f"Memeriksa baris data ke-{i+1} dari {total_m}...")
+            progress_bar.progress((i + 1) / total_rows)
+            status_text.text(f"Memproses baris {i+1} dari {total_rows}...")
 
-        # Menambahkan Kolom Hasil ke DataFrame Utama
-        df_m['Audit_Harga_Internal'] = results_p
-        df_m['Audit_Stok_Internal'] = results_s
+        df_marketplace['Audit_Harga_Internal'] = audit_price_results
+        df_marketplace['Audit_Stok_Internal'] = audit_stock_results
         
-        # Cari SKU Internal yang belum ter-upload ke Marketplace
         try:
-            df_i[s_i_col] = pd.to_numeric(df_i[s_i_col], errors='coerce').fillna(0)
-            sku_int_ready = {normalize_val(s) for s in df_i[df_i[s_i_col] > 0][k_i]}
-        except:
-            sku_int_ready = {normalize_val(s) for s in df_i[k_i]}
+            df_internal[stock_internal] = pd.to_numeric(df_internal[stock_internal], errors='coerce').fillna(0)
+            active_internal_skus = {normalize_value(s) for s in df_internal[df_internal[stock_internal] > 0][key_internal]}
+        except Exception:
+            active_internal_skus = {normalize_value(s) for s in df_internal[key_internal]}
             
-        sku_mkt_now = {normalize_val(s) for s in df_m[k_m]}
-        missing = sku_int_ready - sku_mkt_now
-        df_missing = df_i[df_i[k_i].apply(normalize_val).isin(missing)]
+        marketplace_skus = {normalize_value(s) for s in df_marketplace[key_marketplace]}
+        missing_skus = active_internal_skus - marketplace_skus
+        df_missing = df_internal[df_internal[key_internal].apply(normalize_value).isin(missing_skus)]
 
-        # Mendapatkan indeks posisi kolom untuk conditional formatting
-        col_idx_audit_p = df_m.columns.get_loc('Audit_Harga_Internal')
-        col_idx_audit_s = df_m.columns.get_loc('Audit_Stok_Internal')
-        max_row = len(df_m)
-
-        # Penamaan file otomatis berdasarkan waktu eksploitasi audit
-        ts = datetime.now().strftime('%d%m%Y_%H%M%S')
-        nama_file_lokal = f"Hasil_Audit_Harga_Stok_{ts}.xlsx"
-        nama_file_missing = f"Daftar_SKU_Belum_Upload_{ts}.xlsx"
-
-        # --- EKSPOR 1: LANGSUNG SAVE EXCEL HASIL AUDIT KE LOKAL HARDDISK ---
-        with pd.ExcelWriter(nama_file_lokal, engine='xlsxwriter') as writer_lokal:
-            df_m.to_excel(writer_lokal, index=False, sheet_name='Hasil_Audit')
-            
-            wb_l = writer_lokal.book
-            ws_l = writer_lokal.sheets['Hasil_Audit']
-            
-            # Format warna merah lembut profesional untuk sel yang berbeda
-            fmt_l = wb_l.add_format({
-                'bg_color': '#FFC7CE',
-                'font_color': '#9C0006'
-            })
-            
-            # Warnai jika isi sel BUKAN string "Sesuai"
-            ws_l.conditional_format(1, col_idx_audit_p, max_row, col_idx_audit_p, {
-                'type': 'cell', 'operator': 'notEqual', 'value': '"Sesuai"', 'format': fmt_l
-            })
-            ws_l.conditional_format(1, col_idx_audit_s, max_row, col_idx_audit_s, {
-                'type': 'cell', 'operator': 'notEqual', 'value': '"Sesuai"', 'format': fmt_l
-            })
-
-        # --- EKSPOR 2: LANGSUNG SAVE EXCEL DATA MISSING KE LOKAL HARDDISK ---
-        with pd.ExcelWriter(nama_file_missing, engine='xlsxwriter') as writer_missing:
-            df_missing.to_excel(writer_missing, index=False, sheet_name='Belum_Upload')
-
-        status_sync.empty()
-        bar_sync.empty()
+        idx_audit_price = df_marketplace.columns.get_loc('Audit_Harga_Internal')
+        idx_audit_stock = df_marketplace.columns.get_loc('Audit_Stok_Internal')
         
-        # Pemberitahuan lokasi file tersimpan secara lokal
-        st.success("🎯 Proses Audit Selesai!")
-        st.info(f"💾 **File Tersimpan di Folder Aplikasi:**\n1. Laporan Audit: `{nama_file_lokal}`\n2. Laporan Belum Upload: `{nama_file_missing}`")
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        file_result_name = f"Hasil_Cek_{timestamp}.xlsx"
+        file_missing_name = f"Daftar_SKU_Missing_{timestamp}.xlsx"
 
-        # --- TAMPILAN INTERAKTIF HASIL AUDIT ---
-        tab1, tab2 = st.tabs(["📊 Hasil Analisis Selisih Data", "⚠️ Daftar SKU Belum Upload"])
+        # Export Logic
+        with pd.ExcelWriter(file_result_name, engine='xlsxwriter') as writer:
+            df_marketplace.to_excel(writer, index=False, sheet_name='Hasil_Cek')
+            workbook = writer.book
+            worksheet = writer.sheets['Hasil_Cek']
+            error_format = workbook.add_format({'bg_color': '#FEE2E2', 'font_color': '#991B1B'})
+            worksheet.conditional_format(1, idx_audit_price, total_rows, idx_audit_price, {
+                'type': 'cell', 'operator': 'notEqual', 'value': '"Sesuai"', 'format': error_format
+            })
+            worksheet.conditional_format(1, idx_audit_stock, total_rows, idx_audit_stock, {
+                'type': 'cell', 'operator': 'notEqual', 'value': '"Sesuai"', 'format': error_format
+            })
+
+        with pd.ExcelWriter(file_missing_name, engine='xlsxwriter') as writer:
+            df_missing.to_excel(writer, index=False, sheet_name='Belum_Upload')
+
+        # Clear loading states
+        status_text.empty()
+        progress_bar.empty()
         
-        with tab1:
-            st.markdown("### Ringkasan Selisih")
-            st.dataframe(df_m, use_container_width=True)
-            
-            # Opsi Download cadangan via browser jika dibutuhkan
-            out1 = BytesIO()
-            with pd.ExcelWriter(out1, engine='xlsxwriter') as wr:
-                df_m.to_excel(wr, index=False, sheet_name='Hasil_Audit')
-                wb = wr.book; ws = wr.sheets['Hasil_Audit']
-                fmt = wb.add_format({'bg_color': '#FFC7CE', 'font_color': '#9C0006'})
-                ws.conditional_format(1, col_idx_audit_p, max_row, col_idx_audit_p, {'type': 'cell', 'operator': 'notEqual', 'value': '"Sesuai"', 'format': fmt})
-                ws.conditional_format(1, col_idx_audit_s, max_row, col_idx_audit_s, {'type': 'cell', 'operator': 'notEqual', 'value': '"Sesuai"', 'format': fmt})
+        st.success("Proses audit berhasil diselesaikan.")
+        st.divider()
+
+        # --- TAHAP 4: DASHBOARD HASIL ---
+        st.markdown("<div class='section-title'>Ringkasan Eksekutif</div>", unsafe_allow_html=True)
+        
+        # Kalkulasi Metrik
+        total_mkt = len(df_marketplace)
+        diff_price = sum(1 for x in audit_price_results if x != "Sesuai")
+        diff_stock = sum(1 for x in audit_stock_results if x != "Sesuai")
+        total_missing = len(df_missing)
+
+        # Tampilan Metrik menggunakan Streamlit Columns
+        met1, met2, met3, met4 = st.columns(4)
+        met1.metric(label="Total SKU Diperiksa", value=total_mkt)
+        met2.metric(label="Selisih Harga", value=diff_price, delta=f"{diff_price} isu", delta_color="inverse")
+        met3.metric(label="Selisih Stok", value=diff_stock, delta=f"{diff_stock} isu", delta_color="inverse")
+        met4.metric(label="SKU Belum Upload", value=total_missing)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+
+        # Tab Data & Download
+        tab_audit, tab_missing = st.tabs(["Laporan Analisis Data", "Daftar SKU Belum Upload"])
+        
+        with tab_audit:
+            st.dataframe(df_marketplace, use_container_width=True, height=400)
+
+            output_audit = BytesIO()
+            with pd.ExcelWriter(output_audit, engine='xlsxwriter') as writer:
+                # Menggeser tabel ke baris 6 (startrow=5) agar ada ruang ekstra untuk nama Anda
+                df_marketplace.to_excel(writer, index=False, sheet_name='Hasil_Cek', startrow=5)
+                
+                wb = writer.book
+                ws = writer.sheets['Hasil_Cek']
+                
+                # --- 1. DEFINISI FORMAT STYLING ---
+                title_fmt = wb.add_format({'bold': True, 'font_size': 14, 'font_color': '#111827'})
+                subtitle_fmt = wb.add_format({'font_size': 11, 'font_color': '#6B7280'})
+                link_fmt = wb.add_format({'font_size': 11, 'font_color': '#2563EB', 'underline': True}) # Format Hyperlink Biru
+                header_fmt = wb.add_format({
+                    'bold': True, 
+                    'bg_color': '#2563EB',
+                    'font_color': 'white', 
+                    'border': 1,
+                    'valign': 'vcenter'
+                })
+                error_fmt = wb.add_format({'bg_color': '#FEE2E2', 'font_color': '#991B1B'})
+                legend_fmt = wb.add_format({'bg_color': '#FEE2E2', 'font_color': '#991B1B', 'border': 1, 'align': 'center'})
+
+                # --- 2. MENULIS JUDUL, WAKTU, AUTHOR & LEGEND ---
+                ws.write('A1', 'Laporan Audit Sinkronisasi Harga & Stok', title_fmt)
+                ws.write('A2', f'Dicetak pada: {datetime.now().strftime("%d %b %Y %H:%M")}', subtitle_fmt)
+                
+                # Menambahkan nama Anda dengan Hyperlink yang mengarah ke imaka.my.id
+                ws.write_url('A3', 'https://imaka.my.id', string='Developed By: Irfan Maulana Khakiki', cell_format=link_fmt)
+                
+                # Menambahkan legend kecil di kanan atas
+                ws.write('D3', 'Keterangan:', subtitle_fmt)
+                ws.write('E3', 'Selisih Data / Tidak Sesuai', legend_fmt)
+
+                # --- 3. MERAPIKAN HEADER TABEL ---
+                # Menimpa header bawaan pandas dengan header yang sudah di-styling (sekarang di index baris ke-5)
+                for col_num, value in enumerate(df_marketplace.columns.values):
+                    ws.write(5, col_num, value, header_fmt)
+
+                # --- 4. UX IMPROVEMENTS (Lebar Kolom, Freeze Panes, Autofilter) ---
+                ws.set_column(0, len(df_marketplace.columns) - 1, 20)
+                ws.freeze_panes(6, 0)  # Membekukan mulai baris ke-6
+                
+                # Menambahkan filter dropdown di header
+                ws.autofilter(5, 0, total_rows + 5, len(df_marketplace.columns) - 1)
+
+                # --- 5. CONDITIONAL FORMATTING ---
+                # Index baris data dimulai dari index 6 sampai (5 + total_rows)
+                start_row = 6
+                end_row = 5 + total_rows
+                
+                ws.conditional_format(start_row, idx_audit_price, end_row, idx_audit_price, {
+                    'type': 'cell', 'operator': 'notEqual', 'value': '"Sesuai"', 'format': error_fmt
+                })
+                ws.conditional_format(start_row, idx_audit_stock, end_row, idx_audit_stock, {
+                    'type': 'cell', 'operator': 'notEqual', 'value': '"Sesuai"', 'format': error_fmt
+                })
                 
             st.download_button(
-                label="📥 Download Salinan Hasil Audit (Excel)",
-                data=out1.getvalue(),
-                file_name=nama_file_lokal,
+                label="Download Laporan Audit (.xlsx)",
+                data=output_audit.getvalue(),
+                file_name=file_result_name,
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True
+                key="btn_dl_audit"
             )
             
-        with tab2:
-            st.markdown("### SKU internal yang aktif (stok > 0) namun belum terdaftar di toko online Anda:")
-            st.dataframe(df_missing, use_container_width=True)
+        with tab_missing:
+            st.dataframe(df_missing, use_container_width=True, height=400)
             
-            out2 = BytesIO()
-            with pd.ExcelWriter(out2, engine='xlsxwriter') as wr: 
-                df_missing.to_excel(wr, index=False, sheet_name='Belum_Upload')
+            output_missing = BytesIO()
+            with pd.ExcelWriter(output_missing, engine='xlsxwriter') as writer: 
+                df_missing.to_excel(writer, index=False, sheet_name='Belum_Upload')
                 
             st.download_button(
-                label="📥 Download Salinan Daftar SKU Belum Upload (Excel)",
-                data=out2.getvalue(),
-                file_name=nama_file_missing,
+                label="Download Daftar SKU Missing (.xlsx)",
+                data=output_missing.getvalue(),
+                file_name=file_missing_name,
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True
+                key="btn_dl_missing"
             )
 else:
-    # Tampilan Panduan Halaman Utama
-    st.info("💡 **Panduan Penggunaan:** Unggah berkas Excel database stok internal Anda di kolom kiri, dan Excel ekspor dari marketplace Anda di kolom kanan untuk mulai membandingkan.")
+    st.info("Panduan Penggunaan: Unggah berkas Excel database stok internal Anda di kolom kiri, dan Excel ekspor dari marketplace Anda di kolom kanan untuk mulai membandingkan.")
+
+# --- FOOTER HAK CIPTA ---
+st.markdown("""
+    <div class="footer-container">
+        <p class="footer-text">&copy; 2026 <a href="https://imaka.my.id" target="_blank">Irfan Maulana Khakiki</a>. All rights reserved.</p>
+    </div>
+""", unsafe_allow_html=True)
